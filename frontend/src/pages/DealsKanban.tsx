@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import type { Deal, Stage, Contact, Company, User, Shipment, ShipmentEscalation, Invoice, Task, CSRReport } from '@/types/crm'
@@ -37,6 +37,67 @@ export default function DealsKanban() {
   const queryClient = useQueryClient()
   const [selectedDealId, setSelectedDealId] = useState<string | null>(null)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
+  const [dailyResetTick, setDailyResetTick] = useState(0)
+
+  const get8AmCutoffTime = () => {
+    const now = new Date()
+    const cutoff = new Date(now)
+    cutoff.setHours(8, 0, 0, 0)
+    if (now.getTime() < cutoff.getTime()) {
+      cutoff.setDate(cutoff.getDate() - 1)
+    }
+    return cutoff.getTime()
+  }
+
+  const lastCutoffRef = useRef<number>(get8AmCutoffTime())
+
+  // Automatically refresh & reset daily highlights at 8:00 AM local time every day
+  useEffect(() => {
+    let timerId: ReturnType<typeof setTimeout>
+
+    const refreshIfNewWindow = () => {
+      const currentCutoff = get8AmCutoffTime()
+      if (currentCutoff !== lastCutoffRef.current) {
+        lastCutoffRef.current = currentCutoff
+        setDailyResetTick(t => t + 1)
+        queryClient.invalidateQueries({ queryKey: ['shipments-pipeline'] })
+        queryClient.invalidateQueries({ queryKey: ['escalations-pipeline'] })
+        queryClient.invalidateQueries({ queryKey: ['tasks-pipeline'] })
+        queryClient.invalidateQueries({ queryKey: ['csr-reports-pipeline'] })
+      }
+    }
+
+    const scheduleNext8Am = () => {
+      const now = new Date()
+      const next8Am = new Date(now)
+      next8Am.setHours(8, 0, 0, 0)
+      if (now.getTime() >= next8Am.getTime()) {
+        next8Am.setDate(next8Am.getDate() + 1)
+      }
+      const msUntilNext8Am = Math.max(1000, next8Am.getTime() - now.getTime())
+
+      timerId = setTimeout(() => {
+        refreshIfNewWindow()
+        scheduleNext8Am()
+      }, msUntilNext8Am)
+    }
+
+    scheduleNext8Am()
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshIfNewWindow()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+
+    return () => {
+      clearTimeout(timerId)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+    }
+  }, [queryClient])
   
   // Create Deal modal state
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -117,7 +178,9 @@ export default function DealsKanban() {
     queryFn: async () => {
       const response = await apiClient.get<any>('/shipments/')
       return Array.isArray(response.data) ? response.data : (response.data?.items || [])
-    }
+    },
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000
   })
 
   const { data: rawEscalations = [] } = useQuery<ShipmentEscalation[]>({
@@ -125,7 +188,9 @@ export default function DealsKanban() {
     queryFn: async () => {
       const response = await apiClient.get<any>('/shipment-escalations/')
       return Array.isArray(response.data) ? response.data : (response.data?.items || [])
-    }
+    },
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000
   })
 
   const { data: rawInvoices = [] } = useQuery<Invoice[]>({
@@ -141,7 +206,9 @@ export default function DealsKanban() {
     queryFn: async () => {
       const response = await apiClient.get<any>('/tasks/')
       return Array.isArray(response.data) ? response.data : (response.data?.items || [])
-    }
+    },
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000
   })
 
   const { data: rawReports = [] } = useQuery<CSRReport[]>({
@@ -149,7 +216,9 @@ export default function DealsKanban() {
     queryFn: async () => {
       const response = await apiClient.get<any>('/csr-reports/')
       return Array.isArray(response.data) ? response.data : (response.data?.items || [])
-    }
+    },
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000
   })
 
   // Role Scoping computations: Admins/Managers see all; Staff see only their own data
@@ -210,10 +279,22 @@ export default function DealsKanban() {
     return { finishedTasks: finished, unfinishedTasks: unfinished }
   }, [scopedTasks])
 
-  // Today's Staff Activity Highlights phrase builder
+  // Today's Staff Activity Highlights phrase builder (Resets Daily at 8:00 AM local time)
   const dailyActivityPhrases = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0]
-    const isToday = (dStr?: string) => dStr && dStr.startsWith(todayStr)
+    const cutoffMs = get8AmCutoffTime()
+    const cutoffDate = new Date(cutoffMs)
+    const cutoffDateStr = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`
+
+    const isInCurrentWindow = (timestampStr?: string, dateOnlyStr?: string) => {
+      if (timestampStr) {
+        const ts = new Date(timestampStr).getTime()
+        if (!isNaN(ts)) return ts >= cutoffMs
+      }
+      if (dateOnlyStr) {
+        return dateOnlyStr.startsWith(cutoffDateStr)
+      }
+      return false
+    }
 
     if (isAdminOrManager) {
       const staffMap: Record<string, { name: string; shipments: number; reports: number; escalations: number; tasks: number }> = {}
@@ -229,28 +310,28 @@ export default function DealsKanban() {
       }
 
       rawShipments.forEach(s => {
-        if (isToday(s.shipment_date || s.date || s.created_at) && s.recorded_by) {
+        if (isInCurrentWindow(s.created_at, s.shipment_date || s.date) && s.recorded_by) {
           const k = getStaffKey(s.recorded_by)
           if (k) staffMap[k].shipments += 1
         }
       })
 
       rawReports.forEach(r => {
-        if (isToday(r.date || r.created_at) && r.staff) {
+        if (isInCurrentWindow(r.created_at, r.date) && r.staff) {
           const k = getStaffKey(r.staff)
           if (k) staffMap[k].reports += 1
         }
       })
 
       rawEscalations.forEach(e => {
-        if (isToday(e.date || e.created_at) && e.created_by) {
+        if (isInCurrentWindow(e.created_at, e.date) && e.created_by) {
           const k = getStaffKey(e.created_by)
           if (k) staffMap[k].escalations += 1
         }
       })
 
       rawTasks.forEach(t => {
-        if (isToday(t.updated_at || t.due_date || t.created_at) && t.status === 'DONE' && t.assignee) {
+        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && t.assignee) {
           const k = getStaffKey(t.assignee)
           if (k) staffMap[k].tasks += 1
         }
@@ -276,25 +357,25 @@ export default function DealsKanban() {
       let myEscalations = 0
 
       rawShipments.forEach(s => {
-        if (isToday(s.shipment_date || s.date || s.created_at) && (s.recorded_by?.id === currentUserId || (s as any).created_by?.id === currentUserId)) {
+        if (isInCurrentWindow(s.created_at, s.shipment_date || s.date) && (s.recorded_by?.id === currentUserId || (s as any).created_by?.id === currentUserId)) {
           myShipments += 1
         }
       })
 
       rawReports.forEach(r => {
-        if (isToday(r.date || r.created_at) && r.staff?.id === currentUserId) {
+        if (isInCurrentWindow(r.created_at, r.date) && r.staff?.id === currentUserId) {
           myReports += 1
         }
       })
 
       rawTasks.forEach(t => {
-        if (isToday(t.updated_at || t.due_date || t.created_at) && t.status === 'DONE' && t.assignee?.id === currentUserId) {
+        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && t.assignee?.id === currentUserId) {
           myTasks += 1
         }
       })
 
       rawEscalations.forEach(e => {
-        if (isToday(e.date || e.created_at) && (e.created_by?.id === currentUserId || e.escalation_to?.id === currentUserId)) {
+        if (isInCurrentWindow(e.created_at, e.date) && (e.created_by?.id === currentUserId || e.escalation_to?.id === currentUserId)) {
           myEscalations += 1
         }
       })
@@ -307,7 +388,7 @@ export default function DealsKanban() {
 
       return parts.length > 0 ? [`You created ${parts.join(', ')} today`] : ["You have no logged activity yet today."]
     }
-  }, [isAdminOrManager, currentUserId, rawShipments, rawReports, rawEscalations, rawTasks])
+  }, [isAdminOrManager, currentUserId, rawShipments, rawReports, rawEscalations, rawTasks, dailyResetTick])
 
   // Drag and Drop Mutation
   const updateDealStageMutation = useMutation({
