@@ -331,21 +331,29 @@ export default function DealsKanban() {
       })
 
       rawTasks.forEach(t => {
-        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && t.assignee) {
-          const k = getStaffKey(t.assignee)
+        const taskActor = t.assignee || (t as any).created_by
+        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && taskActor) {
+          const k = getStaffKey(taskActor)
           if (k) staffMap[k].tasks += 1
         }
       })
 
       const phrases: string[] = []
       Object.values(staffMap).forEach(st => {
-        const parts: string[] = []
-        if (st.reports > 0) parts.push(`${st.reports} report${st.reports > 1 ? 's' : ''}`)
-        if (st.shipments > 0) parts.push(`${st.shipments} shipment${st.shipments > 1 ? 's' : ''}`)
-        if (st.escalations > 0) parts.push(`${st.escalations} escalation${st.escalations > 1 ? 's' : ''}`)
-        if (st.tasks > 0) parts.push(`completed ${st.tasks} task${st.tasks > 1 ? 's' : ''}`)
-        if (parts.length > 0) {
-          phrases.push(`${st.name} created ${parts.join(', ')} today`)
+        const createdParts: string[] = []
+        if (st.reports > 0) createdParts.push(`${st.reports} report${st.reports > 1 ? 's' : ''}`)
+        if (st.shipments > 0) createdParts.push(`${st.shipments} shipment${st.shipments > 1 ? 's' : ''}`)
+        if (st.escalations > 0) createdParts.push(`${st.escalations} escalation${st.escalations > 1 ? 's' : ''}`)
+
+        const segments: string[] = []
+        if (createdParts.length > 0) {
+          segments.push(`created ${createdParts.join(', ')}`)
+        }
+        if (st.tasks > 0) {
+          segments.push(`completed ${st.tasks} task${st.tasks > 1 ? 's' : ''}`)
+        }
+        if (segments.length > 0) {
+          phrases.push(`${st.name} ${segments.join(', ')} today`)
         }
       })
 
@@ -369,7 +377,7 @@ export default function DealsKanban() {
       })
 
       rawTasks.forEach(t => {
-        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && t.assignee?.id === currentUserId) {
+        if (isInCurrentWindow(t.updated_at || t.created_at, t.due_date) && t.status === 'DONE' && (t.assignee?.id === currentUserId || (t as any).created_by?.id === currentUserId)) {
           myTasks += 1
         }
       })
@@ -380,13 +388,20 @@ export default function DealsKanban() {
         }
       })
 
-      const parts: string[] = []
-      if (myReports > 0) parts.push(`${myReports} report${myReports > 1 ? 's' : ''}`)
-      if (myShipments > 0) parts.push(`${myShipments} shipment${myShipments > 1 ? 's' : ''}`)
-      if (myEscalations > 0) parts.push(`${myEscalations} escalation${myEscalations > 1 ? 's' : ''}`)
-      if (myTasks > 0) parts.push(`completed ${myTasks} task${myTasks > 1 ? 's' : ''}`)
+      const createdParts: string[] = []
+      if (myReports > 0) createdParts.push(`${myReports} report${myReports > 1 ? 's' : ''}`)
+      if (myShipments > 0) createdParts.push(`${myShipments} shipment${myShipments > 1 ? 's' : ''}`)
+      if (myEscalations > 0) createdParts.push(`${myEscalations} escalation${myEscalations > 1 ? 's' : ''}`)
 
-      return parts.length > 0 ? [`You created ${parts.join(', ')} today`] : ["You have no logged activity yet today."]
+      const segments: string[] = []
+      if (createdParts.length > 0) {
+        segments.push(`created ${createdParts.join(', ')}`)
+      }
+      if (myTasks > 0) {
+        segments.push(`completed ${myTasks} task${myTasks > 1 ? 's' : ''}`)
+      }
+
+      return segments.length > 0 ? [`You ${segments.join(', ')} today`] : ["You have no logged activity yet today."]
     }
   }, [isAdminOrManager, currentUserId, rawShipments, rawReports, rawEscalations, rawTasks, dailyResetTick])
 
@@ -637,7 +652,7 @@ export default function DealsKanban() {
                   if (/^\d+/.test(part)) {
                     return <strong key={pIdx} className="text-yellow-400 font-bold">{part}</strong>
                   } else if (part === 'created' || part === 'completed') {
-                    return <span key={pIdx} className="text-emerald-400 font-semibold"> {part} </span>
+                    return <span key={pIdx} className="text-emerald-400 font-semibold">{part}</span>
                   }
                   return part
                 })}
