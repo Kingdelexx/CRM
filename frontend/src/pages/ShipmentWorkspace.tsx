@@ -2176,6 +2176,23 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       }
     },
     {
+      id: 'created_by',
+      header: 'Created By',
+      cell: (info: any) => {
+        const creator = info.row.original.created_by
+        const creatorName = creator
+          ? ([creator.first_name, creator.last_name].filter(Boolean).join(' ').trim() || creator.email || '')
+          : ''
+        if (!creatorName) return <span className="text-zinc-600 text-xs italic">-</span>
+        return (
+          <div className="flex items-center gap-1.5 text-xs text-zinc-200 font-medium">
+            <UserCheck className="h-3.5 w-3.5 text-emerald-400 flex-shrink-0" />
+            <span className="truncate max-w-[140px]" title={creatorName}>{creatorName}</span>
+          </div>
+        )
+      }
+    },
+    {
       id: 'actions',
       header: 'Actions',
       cell: (info: any) => (
@@ -2217,6 +2234,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       const internal = (esc.internal || '').toLowerCase()
       const res = (esc.resolution || '').toLowerCase()
       const trk = (esc.shipment?.tracking_id || esc.shipment?.invoice_number || '').toLowerCase()
+      const creator = (`${esc.created_by?.first_name || ''} ${esc.created_by?.last_name || ''} ${esc.created_by?.email || ''}`).toLowerCase()
       const type = (esc.escalation_type || '').toLowerCase()
       const priority = (esc.priority || '').toLowerCase()
       const status = (esc.status || '').toLowerCase()
@@ -2227,6 +2245,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
         internal.includes(term) ||
         res.includes(term) ||
         trk.includes(term) ||
+        creator.includes(term) ||
         type.includes(term) ||
         priority.includes(term) ||
         status.includes(term)
@@ -2237,7 +2256,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       const tokens = term.split(/\s+/).filter(Boolean)
       if (tokens.length > 1) {
         return tokens.every(t =>
-          cust.includes(t) || summary.includes(t) || trk.includes(t) || type.includes(t) || status.includes(t)
+          cust.includes(t) || summary.includes(t) || trk.includes(t) || creator.includes(t) || type.includes(t) || status.includes(t)
         )
       }
       return false
@@ -4283,6 +4302,16 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
                 <div className="flex justify-between items-center">
                   <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Incident Date</span>
                   <span className="text-xs text-zinc-300 font-medium">{selectedEscalation.date || 'N/A'}</span>
+                </div>
+
+                <div className="flex justify-between items-center">
+                  <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Created By</span>
+                  <span className="text-xs text-zinc-200 font-semibold flex items-center gap-1.5">
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    {selectedEscalation.created_by
+                      ? ([selectedEscalation.created_by.first_name, selectedEscalation.created_by.last_name].filter(Boolean).join(' ').trim() || selectedEscalation.created_by.email || '-')
+                      : '-'}
+                  </span>
                 </div>
 
                 <div className="flex justify-between items-center">

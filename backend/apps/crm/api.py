@@ -3393,12 +3393,20 @@ def list_shipment_escalations(
         'shipment', 'customer', 'escalation_to', 'created_by'
     )
     if search:
-        qs = qs.filter(
-            Q(customer_name__icontains=search) |
-            Q(complaint_summary__icontains=search) |
-            Q(internal__icontains=search) |
-            Q(resolution__icontains=search) |
-            Q(shipment__tracking_id__icontains=search)
+        search_term = str(search).strip()
+        qs = qs.annotate(
+            created_by_full_name=Concat('created_by__first_name', Value(' '), 'created_by__last_name', output_field=CharField()),
+        ).filter(
+            Q(customer_name__icontains=search_term) |
+            Q(complaint_summary__icontains=search_term) |
+            Q(internal__icontains=search_term) |
+            Q(resolution__icontains=search_term) |
+            Q(shipment__tracking_id__icontains=search_term) |
+            Q(shipment__invoice_number__icontains=search_term) |
+            Q(created_by__first_name__icontains=search_term) |
+            Q(created_by__last_name__icontains=search_term) |
+            Q(created_by__email__icontains=search_term) |
+            Q(created_by_full_name__icontains=search_term)
         )
     if shipment_id:
         qs = qs.filter(shipment_id=shipment_id)
