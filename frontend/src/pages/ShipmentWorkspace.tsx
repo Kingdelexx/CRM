@@ -1946,6 +1946,23 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       }
     },
     {
+      id: 'recorded_by',
+      header: 'Created By',
+      cell: (info: any) => {
+        const rec = info.row.original.recorded_by
+        const creatorName = rec
+          ? ([rec.first_name, rec.last_name].filter(Boolean).join(' ').trim() || rec.email || '')
+          : ''
+        if (!creatorName) return <span className="text-zinc-600 text-xs italic">-</span>
+        return (
+          <div className="flex items-center gap-1.5 text-xs text-zinc-200 font-medium">
+            <UserCheck className="h-3.5 w-3.5 text-emerald-400 flex-shrink-0" />
+            <span className="truncate max-w-[140px]" title={creatorName}>{creatorName}</span>
+          </div>
+        )
+      }
+    },
+    {
       id: 'actions',
       header: 'Actions',
       cell: (info: any) => (
@@ -2023,6 +2040,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       const recEmail = (s.receiver_email || s.receiver?.email || '').toLowerCase()
       const partner = (s.partner_name || `${s.partner?.first_name || ''} ${s.partner?.last_name || ''}`).toLowerCase()
       const packager = (s.packager || '').toLowerCase()
+      const creator = (`${s.recorded_by?.first_name || ''} ${s.recorded_by?.last_name || ''} ${s.recorded_by?.email || ''}`).toLowerCase()
       const status = (s.shipment_status || '').toLowerCase()
       const payment = (s.payment_status || '').toLowerCase()
       const type = (s.shipping_type || '').toLowerCase()
@@ -2042,6 +2060,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
         recEmail.includes(term) ||
         partner.includes(term) ||
         packager.includes(term) ||
+        creator.includes(term) ||
         status.includes(term) ||
         payment.includes(term) ||
         type.includes(term) ||
@@ -2057,7 +2076,7 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
       if (tokens.length > 1) {
         return tokens.every(t =>
           inv.includes(t) || trk.includes(t) || snd.includes(t) || rec.includes(t) ||
-          partner.includes(t) || packager.includes(t) || status.includes(t)
+          partner.includes(t) || packager.includes(t) || creator.includes(t) || status.includes(t)
         )
       }
       return false
@@ -3775,6 +3794,15 @@ export default function ShipmentWorkspace({ initialTab }: ShipmentWorkspaceProps
                 <div className="flex justify-between items-center pt-2 border-t border-zinc-800">
                   <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Date Created</span>
                   <span className="text-xs text-amber-300 font-bold font-mono">{selectedShipment.created_at ? new Date(selectedShipment.created_at).toLocaleString() : '-'}</span>
+                </div>
+                <div className="flex justify-between items-center pt-2 border-t border-zinc-800">
+                  <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Created By</span>
+                  <span className="text-xs text-zinc-200 font-semibold flex items-center gap-1.5">
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    {selectedShipment.recorded_by
+                      ? ([selectedShipment.recorded_by.first_name, selectedShipment.recorded_by.last_name].filter(Boolean).join(' ').trim() || selectedShipment.recorded_by.email || '-')
+                      : '-'}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-zinc-800">
                   <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Shipment Date</span>

@@ -2532,6 +2532,7 @@ def list_shipments(
             receiver_full_name=Concat('receiver__first_name', Value(' '), 'receiver__last_name', output_field=CharField()),
             sender_full_name=Concat('sender__first_name', Value(' '), 'sender__last_name', output_field=CharField()),
             partner_full_name=Concat('partner__first_name', Value(' '), 'partner__last_name', output_field=CharField()),
+            recorded_by_full_name=Concat('recorded_by__first_name', Value(' '), 'recorded_by__last_name', output_field=CharField()),
             date_str=Cast('date', CharField()),
             shipment_date_str=Cast('shipment_date', CharField()),
             created_at_str=Cast('created_at', CharField()),
@@ -2558,6 +2559,10 @@ def list_shipments(
             Q(partner__first_name__icontains=search_term) |
             Q(partner__last_name__icontains=search_term) |
             Q(partner_full_name__icontains=search_term) |
+            Q(recorded_by__first_name__icontains=search_term) |
+            Q(recorded_by__last_name__icontains=search_term) |
+            Q(recorded_by__email__icontains=search_term) |
+            Q(recorded_by_full_name__icontains=search_term) |
             Q(packager__icontains=search_term) |
             Q(shipping_type__icontains=search_term) |
             Q(shipment_status__icontains=search_term) |
@@ -2582,6 +2587,8 @@ def list_shipments(
                     Q(receiver__first_name__icontains=t) |
                     Q(receiver__last_name__icontains=t) |
                     Q(partner_name__icontains=t) |
+                    Q(recorded_by__first_name__icontains=t) |
+                    Q(recorded_by__last_name__icontains=t) |
                     Q(packager__icontains=t) |
                     Q(shipment_status__icontains=t)
                 )
